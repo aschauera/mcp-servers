@@ -1,0 +1,4 @@
+fastmcp==3.3.1
+pypdf==6.12.2
+starlette==0.47.0
+uvicorn==0.34.0

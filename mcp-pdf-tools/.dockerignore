@@ -1,0 +1,11 @@
+__pycache__
+*.py[cod]
+*.pyo
+*.pyd
+*.so
+*.egg-info
+.git
+.venv
+.vscode
+.pytest_cache
+.DS_Store

@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PDF Tool MCP Widget</title>
+  <style>
+    :root { --bg:#0b1020; --panel:#121b31; --accent:#60a5fa; --border:#24324f; --text:#f8fafc; --muted:#a5b4d3; }
+    * { box-sizing: border-box; }
+    body { margin:0; font-family: Inter, system-ui, sans-serif; background:linear-gradient(180deg,#030712,#020617 30%,#01040d); color:var(--text); min-height:100vh; }
+    .shell { display:grid; grid-template-columns: 1.1fr 0.9fr; gap:20px; padding:24px; }
+    .panel { background:rgba(18,27,49,0.88); border:1px solid var(--border); border-radius:16px; box-shadow:0 20px 50px rgba(0,0,0,0.28); backdrop-filter: blur(6px); }
+    .panel-header { display:flex; justify-content:space-between; align-items:center; padding:18px 18px 0 18px; }
+    .eyebrow { display:inline-flex; align-items:center; gap:8px; padding:3px 8px; border-radius:999px; font-size:10px; text-transform:uppercase; letter-spacing:.2em; background:rgba(96,165,250,0.18); color:#8fd3ff; }
+    .chat { padding:18px; display:flex; flex-direction:column; gap:12px; min-height:65vh; }
+    .messages { flex:1; display:flex; flex-direction:column; gap:10px; overflow:auto; padding-right:6px; }
+    .message { border-radius:12px; padding:12px 12px; border:1px solid rgba(96,165,250,0.18); background:rgba(8,12,24,0.75); color:var(--text); }
+    .message.assistant { border-color:rgba(96,165,250,0.35); }
+    .message.user { background:rgba(37,99,235,0.16); }
+    .message-meta { font-size:10px; text-transform:uppercase; letter-spacing:.16em; color:var(--muted); margin-bottom:6px; }
+    .composer { display:flex; gap:10px; align-items:center; margin-top:10px; }
+    .composer input { flex:1; border-radius:10px; border:1px solid var(--border); padding:10px 12px; background:#020817; color:var(--text); }
+    .composer button { border-radius:10px; border:0; padding:10px 12px; cursor:pointer; background:var(--accent); color:#021226; font-weight:700; }
+    .preview { padding:18px; display:flex; flex-direction:column; gap:12px; min-height:65vh; }
+    .preview-frame { flex:1; border:1px solid var(--border); border-radius:12px; overflow:hidden; min-height:320px; background:#020817; }
+    .preview-frame iframe { width:100%; height:100%; border:0; }
+    .stats { display:grid; grid-template-columns: repeat(2,1fr); gap:10px; }
+    .stat-card { border-radius:12px; padding:12px; background:rgba(8,12,24,0.68); border:1px solid rgba(96,165,250,0.16); }
+    .stat-label { font-size:10px; text-transform:uppercase; letter-spacing:.16em; color:var(--muted); }
+    .stat-value { margin-top:8px; font-size:1.25rem; font-weight:700; }
+    @media (max-width:900px) { .shell { grid-template-columns:1fr; } }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.development.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+  <script crossorigin src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <script type="text/babel" data-type="module">
+    const { useMemo, useState } = React;
+
+    const starterMessages = [
+      { role: 'assistant', content: 'PDF Tool MCP is ready. Use the preview to inspect the generated sample PDF, or try the demo actions below.' },
+      { role: 'assistant', content: 'This widget points at the mounted FastMCP endpoint at /mcp and the static PDF asset at /assets/sample.pdf.' }
+    ];
+
+    function App() {
+      const [messages, setMessages] = useState(starterMessages);
+      const [draft, setDraft] = useState("Search the sample PDF for 'Autodesk'");
+      const [selectedAction, setSelectedAction] = useState('extract');
+
+      const actionSummaries = useMemo(() => ({
+        extract: 'Extract searchable text from the sample PDF.',
+        split: 'Split the sample PDF into per-page PDFs.',
+        merge: 'Merge PDF assets into a single output file.'
+      }), []);
+
+      const addMessage = (role, content) => {
+        setMessages((current) => [...current, { role, content }]);
+      };
+
+      const handleDemo = () => {
+        addMessage('user', draft);
+        addMessage('assistant', `Demo action: ${selectedAction} — ${actionSummaries[selectedAction]}. The FastMCP server is mounted at /mcp, and the sample PDF preview is available below.`);
+      };
+
+      return (
+        <div className="shell">
+          <section className="panel chat">
+            <div className="panel-header">
+              <div>
+                <div className="eyebrow">Live widget</div>
+                <h1 style={{ margin: '10px 0 4px', fontSize: '1.4rem' }}>PDF Tool MCP</h1>
+                <p style={{ margin: 0, color: 'var(--muted)' }}>A minimal chat-style interface around the PDF processing server.</p>
+              </div>
+            </div>
+
+            <div className="messages" aria-label="message log">
+              {messages.map((message, index) => (
+                <div key={index} className={`message ${message.role}`}>
+                  <div className="message-meta">{message.role}</div>
+                  <div>{message.content}</div>
+                </div>
+              ))}
+            </div>
+
+            <div className="composer">
+              <input
+                type="text"
+                value={draft}
+                onChange={(event) => setDraft(event.target.value)}
+                aria-label="demo prompt"
+              />
+              <select
+                value={selectedAction}
+                onChange={(event) => setSelectedAction(event.target.value)}
+                aria-label="demo action"
+                style={{ borderRadius: '10px', border: '1px solid var(--border)', padding: '10px 12px', background: '#020817', color: 'var(--text)' }}
+              >
+                <option value="extract">extract</option>
+                <option value="split">split</option>
+                <option value="merge">merge</option>
+              </select>
+              <button onClick={handleDemo}>Run demo</button>
+            </div>
+          </section>
+
+          <section className="panel preview">
+            <div className="panel-header">
+              <div>
+                <div className="eyebrow">Preview</div>
+                <h2 style={{ margin: '10px 0 4px', fontSize: '1.2rem' }}>Sample PDF</h2>
+                <p style={{ margin: 0, color: 'var(--muted)' }}>Static preview of the generated asset served from /assets.</p>
+              </div>
+            </div>
+
+            <div className="stats">
+              <div className="stat-card">
+                <div className="stat-label">PDF endpoint</div>
+                <div className="stat-value">/assets/sample.pdf</div>
+              </div>
+              <div className="stat-card">
+                <div className="stat-label">MCP endpoint</div>
+                <div className="stat-value">/mcp</div>
+              </div>
+            </div>
+
+            <div className="preview-frame" aria-label="pdf preview">
+              <iframe src="/assets/sample.pdf" title="Sample PDF preview"></iframe>
+            </div>
+          </section>
+        </div>
+      );
+    }
+
+    ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+  </script>
+</body>
+</html>
