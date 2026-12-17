@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Weather</title>
+<script>
+  (() => {
+    const param = new URLSearchParams(window.location.search).get("scoutTheme");
+    const theme =
+      param || (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+    document.documentElement.setAttribute("data-theme", theme);
+  })();
+</script>
+<style>
+:root {
+  color-scheme: light;
+  --cp-bg: #f7f4ef;
+  --cp-bg-elevated: #fcfbf8;
+  --cp-surface: #ffffff;
+  --cp-surface-soft: #f5f5f5;
+  --cp-border: #dedede;
+  --cp-border-strong: #919191;
+  --cp-text: #242424;
+  --cp-text-muted: #5c5c5c;
+  --cp-text-soft: #6f6f6f;
+  --cp-accent: #b11f4b;
+  --cp-accent-hover: #9a1a41;
+  --cp-accent-soft: rgba(177, 31, 75, 0.08);
+  --cp-accent-fg: #ffffff;
+  --cp-success: #16a34a;
+  --cp-danger: #dc2626;
+  --cp-warning: #f59e0b;
+  --cp-link: #0078d4;
+  --cp-shadow: 0 18px 48px rgba(0, 0, 0, 0.12);
+  --cp-overlay: rgba(255, 255, 255, 0.8);
+  --cp-panel: rgba(255, 255, 255, 0.86);
+  --cp-panel-strong: rgba(255, 255, 255, 0.96);
+  --cp-sheen: rgba(255, 255, 255, 0.55);
+  --cp-highlight: rgba(177, 31, 75, 0.12);
+}
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --cp-bg: #3d3b3a;
+  --cp-bg-elevated: #343231;
+  --cp-surface: #292929;
+  --cp-surface-soft: #2e2e2e;
+  --cp-border: #474747;
+  --cp-border-strong: #5f5f5f;
+  --cp-text: #dedede;
+  --cp-text-muted: #919191;
+  --cp-text-soft: #b0b0b0;
+  --cp-accent: #fd8ea1;
+  --cp-accent-hover: #fb7b91;
+  --cp-accent-soft: rgba(253, 142, 161, 0.14);
+  --cp-accent-fg: #1a1a1a;
+  --cp-success: #4ade80;
+  --cp-danger: #f87171;
+  --cp-warning: #fbbf24;
+  --cp-link: #4da6ff;
+  --cp-shadow: 0 18px 48px rgba(0, 0, 0, 0.32);
+  --cp-overlay: rgba(41, 41, 41, 0.88);
+  --cp-panel: rgba(41, 41, 41, 0.72);
+  --cp-panel-strong: rgba(41, 41, 41, 0.96);
+  --cp-sheen: rgba(255, 255, 255, 0.04);
+  --cp-highlight: rgba(253, 142, 161, 0.12);
+}
+* { box-sizing: border-box; }
+body { margin: 0; padding: 12px; background: var(--cp-bg); color: var(--cp-text);
+  font-family: "Segoe UI", Aptos, Calibri, -apple-system, BlinkMacSystemFont, sans-serif; }
+article { border: 1px solid var(--cp-border); border-radius: 16px; padding: 16px; background: var(--cp-surface); }
+h1 { font-size: 18px; margin: 0 0 8px; }
+p { margin: 4px 0; }
+.muted, small { color: var(--cp-text-muted); }
+.current { display: flex; align-items: center; gap: 16px; margin: 12px 0; }
+.icon { font-size: 40px; color: var(--cp-accent); }
+.temperature { font-size: 32px; font-weight: 600; }
+.days { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; margin-top: 16px; }
+.day { padding: 8px; border: 1px solid var(--cp-border); border-radius: 0.625rem; background: var(--cp-surface-soft); }
+.day .icon { font-size: 24px; }
+footer { margin-top: 12px; font-size: 12px; color: var(--cp-text-muted); }
+</style>
+</head>
+<body>
+<article id="weather" aria-live="polite"><p>Waiting for weather data...</p></article>
+<script>
+(() => {
+  const root = document.getElementById("weather");
+  const media = matchMedia("(prefers-color-scheme: dark)");
+  const queryTheme = new URLSearchParams(location.search).get("scoutTheme");
+  let hostTheme = null;
+  let initialized = false;
+  function theme(value) {
+    if (value === "light" || value === "dark") {
+      hostTheme = value;
+      document.documentElement.dataset.theme = value;
+    }
+  }
+  theme(queryTheme);
+  media.addEventListener("change", () => {
+    if (!hostTheme) document.documentElement.dataset.theme = media.matches ? "dark" : "light";
+  });
+  function send(message) {
+    if (window.parent !== window) window.parent.postMessage({jsonrpc: "2.0", ...message}, "*");
+  }
+  function text(tag, value, className, parent = root) {
+    const node = document.createElement(tag);
+    node.textContent = value;
+    if (className) node.className = className;
+    parent.append(node);
+    return node;
+  }
+  function condition(code, isDay = true) {
+    if (code === null || code === undefined) return ["?", "Unavailable"];
+    if (code === 0) return [isDay ? "\u2600" : "\u263e", "Clear"];
+    if (code <= 2) return ["\u26c5", "Partly cloudy"];
+    if (code === 3) return ["\u2601", "Overcast"];
+    if (code === 45 || code === 48) return ["\u2261", "Fog"];
+    if ([71,73,75,77,85,86].includes(code)) return ["\u2744", "Snow"];
+    if (code >= 95) return ["\u26a1", "Thunderstorm"];
+    if ([51,53,55,56,57,61,63,65,66,67,80,81,82].includes(code)) return ["\u2614", "Rain"];
+    return ["?", "Unknown conditions"];
+  }
+  const value = (number, unit) => number === null || number === undefined ? "Unavailable" : `${number}${unit}`;
+  function render(result) {
+    root.replaceChildren();
+    const data = result.structuredContent;
+    if (result.isError || !data || data.status !== "ok") {
+      text("p", data?.message || result.content?.find(c => c.type === "text")?.text || "Weather unavailable.");
+      return;
+    }
+    const current = data.current;
+    text("h1", data.location.name);
+    text("small", `${current.time} \u00b7 ${data.timezone}`);
+    const block = text("div", "", "current");
+    const [icon, label] = condition(current.weather_code, current.is_day === 1);
+    const symbol = text("span", icon, "icon", block);
+    symbol.setAttribute("aria-hidden", "true");
+    const summary = text("div", "", "", block);
+    text("div", value(current.temperature_2m, " \u00b0C"), "temperature", summary);
+    text("div", label, "muted", summary);
+    text("p", `Feels like ${value(current.apparent_temperature, " \u00b0C")} \u00b7 Humidity ${value(current.relative_humidity_2m, "%")}`);
+    text("p", `Wind ${value(current.wind_speed_10m, " km/h")}`);
+    if (data.days?.length) {
+      const days = text("div", "", "days");
+      for (const day of data.days) {
+        const card = text("div", "", "day", days);
+        text("strong", day.date, "", card);
+        const [icon, label] = condition(day.weather_code);
+        text("div", icon, "icon", card).setAttribute("aria-hidden", "true");
+        text("small", label, "", card);
+        text("p", `${value(day.high, "\u00b0")} / ${value(day.low, "\u00b0")}`, "", card);
+        text("small", `Rain ${value(day.rain, "%")}`, "", card);
+      }
+    }
+    text("footer", "Open-Meteo \u00b7 Modelled conditions \u00b7 Location data: GeoNames");
+  }
+  window.addEventListener("message", event => {
+    if (event.source !== window.parent || event.data?.jsonrpc !== "2.0") return;
+    const message = event.data;
+    if (message.id === "weather-init" && message.result) {
+      theme(message.result.hostContext?.theme);
+      initialized = true;
+      send({method: "ui/notifications/initialized"});
+    } else if (message.id === "weather-init" && message.error) {
+      root.textContent = `Widget initialization failed: ${message.error.message}`;
+    } else if (message.method === "ui/notifications/host-context-changed") {
+      theme(message.params?.theme);
+    } else if (message.method === "ui/notifications/tool-result") {
+      render(message.params);
+    } else if (message.method === "ui/notifications/tool-cancelled") {
+      root.textContent = message.params?.reason || "Weather request cancelled.";
+    } else if (message.method === "ui/resource-teardown") {
+      initialized = false;
+      send({id: message.id, result: {}});
+    } else if (message.method === "ping") {
+      send({id: message.id, result: {}});
+    } else if (message.id !== undefined && message.method) {
+      send({id: message.id, error: {code: -32601, message: "Method not found"}});
+    }
+  });
+  new ResizeObserver(() => {
+    if (initialized) send({method: "ui/notifications/size-changed", params: {
+      width: document.documentElement.scrollWidth, height: document.documentElement.scrollHeight
+    }});
+  }).observe(document.body);
+  send({id: "weather-init", method: "ui/initialize", params: {
+    appInfo: {name: "Weather widget", version: "1.0.0"},
+    appCapabilities: {}, protocolVersion: "2026-01-26"
+  }});
+})();
+</script>
+</body>
+</html>

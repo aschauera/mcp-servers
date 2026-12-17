@@ -1,7 +1,7 @@
 swagger: '2.0'
 info:
   title: Weather MCP
-  description: A sample MCP server for US weather info and forecasts
+  description: Global current weather, forecasts, and aviation weather MCP server
   version: '1.0'
 host: aschi-weather-mcp.wittyglacier-6d770dc4.westeurope.azurecontainerapps.io
 basePath: /
@@ -12,7 +12,7 @@ produces: []
 paths:
   /sse:
     get:
-      summary: US Weather MCP
+      summary: Global Weather MCP
       x-ms-agentic-protocol: mcp-sse-1.0
       operationId: InvokeMCP
       responses:
