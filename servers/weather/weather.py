@@ -19,6 +19,7 @@ OPEN_METEO_GEOCODING_API = "https://geocoding-api.open-meteo.com/v1/search"
 OPEN_METEO_FORECAST_API = "https://api.open-meteo.com/v1/forecast"
 AVIATION_WEATHER_API = "https://aviationweather.gov/api/data"
 UI_URI = "ui://weather/widget.html"
+AVIATION_UI_URI = "ui://weather/aviation-widget.html"
 READ_ONLY = ToolAnnotations(readOnlyHint=True, destructiveHint=False, openWorldHint=True)
 _elicitation_locks: WeakKeyDictionary[ServerSession, anyio.Lock] = WeakKeyDictionary()
 
@@ -107,7 +108,7 @@ async def ask(ctx: Context, message: str, field: str, choices: list[str] | None 
     if not supports_form_elicitation(ctx):
         return result(
             "needs_selection" if choices else "needs_input",
-            message + " Ask the user and retry with their selected location_id or icao_code, or location/coordinates.",
+            message + " Ask the user and retry with their selected location_id or location/coordinates.",
             choices=choices or [],
         )
     property_schema: dict[str, Any] = {
@@ -259,21 +260,18 @@ async def choose_airport(
         if isinstance(location, CallToolResult):
             return location
     airports = await get_airports()
-    if icao_code is not None:
-        code = icao_code.strip().upper()
-        selected = next((airport for airport in airports if airport.code == code), None)
-        if selected is None:
-            raise ValueError("ICAO code is not in the validated airport directory.")
-        return selected
     # A directory match distinguishes codes from four-letter city names.
-    code_match = next((a for a in airports if location and a.code == location.strip().upper()), None)
-    if code_match:
-        return code_match
+    code = (icao_code or location or "").strip().upper()
+    code_match = next((a for a in airports if a.code == code), None)
+    if icao_code is not None and code_match is None:
+        raise ValueError("ICAO code is not in the validated airport directory.")
     named = [a for a in airports if location and location.casefold().strip() in a.name.casefold()]
     exact = [a for a in named if a.name.casefold() == location.casefold().strip()] if location else []
     airport_query = bool(location and re.search(r"\b(airport|airfield|aerodrome)\b", location, re.I))
-    point = None
-    if not exact and not airport_query:
+    point: Location | CallToolResult | None = None
+    if code_match:
+        point = Location(latitude=code_match.latitude, longitude=code_match.longitude, name=code_match.name)
+    elif not exact and not airport_query:
         point = await resolve_location(ctx, location, latitude, longitude, location_id)
         if isinstance(point, CallToolResult) and (
             point.structuredContent is None or point.structuredContent["status"] != "not_found"
@@ -285,6 +283,11 @@ async def choose_airport(
             airport = matches[0]
         else:
             choices = {f"{a.code} - {a.name}": a for a in matches}
+            if not supports_form_elicitation(ctx):
+                return result(
+                    "needs_input", "Multiple airports match. Ask the user for a reference ICAO code or coordinates.",
+                    choices=list(choices),
+                )
             choice = await ask(ctx, "Choose the matching airport.", "airport", list(choices))
             if isinstance(choice, CallToolResult):
                 return choice
@@ -296,24 +299,47 @@ async def choose_airport(
         return point
     nearest = nearest_airports(point.latitude, point.longitude, airports)
     choices = {f"{a.code} - {a.name} ({distance:.1f} km)": a for a, distance in nearest}
-    choice = await ask(ctx, f"Choose one of the three nearest airports to {point.name}.", "airport", list(choices))
+    message = f"Choose one of the nearest airports to {point.name}."
+    if not supports_form_elicitation(ctx):
+        return result(
+            "select_airport", message + " Use the airport map to select; no reports have been fetched.\n" + "\n".join(choices),
+            origin=point.model_dump(),
+            airports=[{**a.model_dump(), "distance_km": round(distance, 1)} for a, distance in nearest],
+        )
+    choice = await ask(ctx, message, "airport", list(choices))
     return choice if isinstance(choice, CallToolResult) else choices[choice]
 
 
-@mcp.tool(annotations=READ_ONLY)
+@mcp.tool(annotations=READ_ONLY, meta={"ui": {"resourceUri": AVIATION_UI_URI}})
 async def get_aviation_weather(
     ctx: Context, icao_code: str | None = None, location: str | None = None,
     latitude: float | None = None, longitude: float | None = None, location_id: int | None = None,
 ) -> CallToolResult:
-    """Get the latest available METAR and TAF by ICAO code, airport/city name, or coordinates.
+    """Get raw METAR and TAF after the user selects an airport.
 
-    Names and coordinates prompt with the three nearest validated airports.
+    The form lists the three nearest validated airports to the city, coordinates,
+    or reference airport (even if an ICAO code is supplied).
+    When the client lacks form elicitation, show the airport map instead.
+    Wait for the user to select an airport; do not retry on their behalf.
     Reporting coverage varies; a valid airport may not publish METAR or TAF.
-    On clients without forms ask the user to choose and retry using icao_code only.
     """
     airport = await choose_airport(ctx, location, latitude, longitude, icao_code, location_id)
     if isinstance(airport, CallToolResult):
         return airport
+    return await aviation_reports(airport)
+
+
+@mcp.tool(annotations=READ_ONLY, meta={"ui": {"resourceUri": AVIATION_UI_URI, "visibility": ["app"]}})
+async def select_aviation_airport(icao_code: str, origin: Location) -> CallToolResult:
+    """Retrieve reports for an airport selected in the aviation map widget."""
+    nearest = nearest_airports(origin.latitude, origin.longitude, await get_airports())
+    airport = next((airport for airport, _ in nearest if airport.code == icao_code), None)
+    if airport is None:
+        raise ValueError("Select one of the airports shown on the map.")
+    return await aviation_reports(airport)
+
+
+async def aviation_reports(airport: Airport) -> CallToolResult:
     reports = {}
     async with httpx.AsyncClient() as client:
         for product in ("metar", "taf"):
@@ -321,7 +347,7 @@ async def get_aviation_weather(
                 f"{AVIATION_WEATHER_API}/{product}", params={"ids": airport.code, "format": "raw"}, timeout=30
             )
             response.raise_for_status()
-            reports[product] = response.text.strip() or None
+            reports[product] = response.text if response.text.strip() else None
     message = f"{airport.code} - {airport.name}"
     for product, report in reports.items():
         message += f"\n{product.upper()}: {report or 'No report currently available.'}"
@@ -332,6 +358,12 @@ async def get_aviation_weather(
 def weather_widget() -> str:
     """Condensed, theme-aware current weather and forecast widget."""
     return Path(__file__).with_name("weather-widget.html").read_text(encoding="utf-8")
+
+
+@mcp.resource(AVIATION_UI_URI, mime_type="text/html;profile=mcp-app", meta={"ui": {"prefersBorder": True}})
+def aviation_widget() -> str:
+    """MCDU-style display of raw METAR and TAF reports."""
+    return Path(__file__).with_name("aviation-widget.html").read_text(encoding="utf-8")
 
 
 if __name__ == "__main__":

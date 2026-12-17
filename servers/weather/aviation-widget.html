@@ -1,0 +1,399 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aviation Weather MCDU</title>
+<script>
+  (() => {
+    const param = new URLSearchParams(window.location.search).get("scoutTheme");
+    const theme =
+      param || (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+    document.documentElement.setAttribute("data-theme", theme);
+  })();
+</script>
+<style>
+:root {
+  color-scheme: light;
+  --cp-bg: #f7f4ef;
+  --cp-bg-elevated: #fcfbf8;
+  --cp-surface: #ffffff;
+  --cp-surface-soft: #f5f5f5;
+  --cp-border: #dedede;
+  --cp-border-strong: #919191;
+  --cp-text: #242424;
+  --cp-text-muted: #5c5c5c;
+  --cp-text-soft: #6f6f6f;
+  --cp-accent: #b11f4b;
+  --cp-accent-hover: #9a1a41;
+  --cp-accent-soft: rgba(177, 31, 75, 0.08);
+  --cp-accent-fg: #ffffff;
+  --cp-success: #16a34a;
+  --cp-danger: #dc2626;
+  --cp-warning: #f59e0b;
+  --cp-link: #0078d4;
+  --cp-shadow: 0 18px 48px rgba(0, 0, 0, 0.12);
+  --cp-overlay: rgba(255, 255, 255, 0.8);
+  --cp-panel: rgba(255, 255, 255, 0.86);
+  --cp-panel-strong: rgba(255, 255, 255, 0.96);
+  --cp-sheen: rgba(255, 255, 255, 0.55);
+  --cp-highlight: rgba(177, 31, 75, 0.12);
+}
+html[data-theme="dark"], .mcdu {
+  color-scheme: dark;
+  --cp-bg: #3d3b3a;
+  --cp-bg-elevated: #343231;
+  --cp-surface: #292929;
+  --cp-surface-soft: #2e2e2e;
+  --cp-border: #474747;
+  --cp-border-strong: #5f5f5f;
+  --cp-text: #dedede;
+  --cp-text-muted: #919191;
+  --cp-text-soft: #b0b0b0;
+  --cp-accent: #fd8ea1;
+  --cp-accent-hover: #fb7b91;
+  --cp-accent-soft: rgba(253, 142, 161, 0.14);
+  --cp-accent-fg: #1a1a1a;
+  --cp-success: #4ade80;
+  --cp-danger: #f87171;
+  --cp-warning: #fbbf24;
+  --cp-link: #4da6ff;
+  --cp-shadow: 0 18px 48px rgba(0, 0, 0, 0.32);
+  --cp-overlay: rgba(41, 41, 41, 0.8);
+  --cp-panel: rgba(41, 41, 41, 0.88);
+  --cp-panel-strong: rgba(41, 41, 41, 0.96);
+  --cp-sheen: rgba(255, 255, 255, 0.04);
+  --cp-highlight: rgba(253, 142, 161, 0.12);
+}
+* { box-sizing: border-box; }
+body { margin: 0; padding: 8px; background: var(--cp-bg); }
+.mcdu {
+  --rail: clamp(24px, 11vw, 64px);
+  --cp-metal: color-mix(in srgb, var(--cp-border-strong) 79%, var(--cp-link));
+  --cp-rim: color-mix(in srgb, var(--cp-surface) 84%, var(--cp-link));
+  --cp-glass: color-mix(in srgb, var(--cp-accent-fg) 94%, var(--cp-link));
+  margin: 0 auto;
+  max-width: 38rem;
+  padding: 8px clamp(4px, 1.5vw, 12px) 12px;
+  border: 2px solid var(--cp-rim);
+  border-radius: 16px;
+  background: linear-gradient(145deg, color-mix(in srgb, var(--cp-metal) 72%, var(--cp-text)), var(--cp-metal) 34%, var(--cp-rim));
+  box-shadow: inset 0 1px var(--cp-sheen), var(--cp-shadow);
+  font: 0.875rem/1.5 Consolas, "Courier New", Courier, monospace;
+}
+.top-rail {
+  display: grid;
+  grid-template-columns: auto repeat(5, minmax(0, 40px)) auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: clamp(4px, 2vw, 12px);
+  min-height: clamp(24px, 9vw, 44px);
+  padding-inline: clamp(8px, 4vw, 24px);
+  margin-bottom: 4px;
+}
+.fastener {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: clamp(14px, 4vw, 26px);
+  aspect-ratio: 1;
+  border: 2px outset var(--cp-text-soft);
+  border-radius: 50%;
+  background: var(--cp-text-soft);
+  box-shadow: 0 2px 3px var(--cp-overlay);
+}
+.fastener::after {
+  content: "";
+  width: 65%;
+  height: 2px;
+  background: var(--cp-rim);
+  transform: rotate(-35deg);
+}
+.slot {
+  height: clamp(5px, 2vw, 12px);
+  border: 1px inset var(--cp-metal);
+  border-radius: 100px;
+  background: var(--cp-rim);
+  box-shadow: inset 0 2px 3px var(--cp-overlay);
+}
+.panel {
+  display: grid;
+  grid-template-columns: var(--rail) minmax(0, 1fr) var(--rail);
+}
+.side-keys {
+  display: grid;
+  grid-template-rows: repeat(6, 1fr);
+  align-items: center;
+  padding-block: 8px;
+}
+.key {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 60%;
+  height: clamp(16px, 5vw, 26px);
+  border: 1px outset var(--cp-metal);
+  border-radius: 4px;
+  background: linear-gradient(var(--cp-border), var(--cp-glass) 70%);
+  box-shadow: 0 2px 3px var(--cp-overlay);
+}
+.key::before, .key::after {
+  content: "";
+  height: 1px;
+  background: var(--cp-text-soft);
+}
+.key::before { width: 58%; }
+.key::after {
+  position: absolute;
+  inset-inline-start: 100%;
+  width: calc(var(--rail) * 0.4);
+  transform: rotate(12deg);
+  transform-origin: left center;
+}
+.side-keys.right .key { justify-self: end; }
+.side-keys.right .key::after {
+  inset-inline-start: auto;
+  inset-inline-end: 100%;
+  transform: rotate(-12deg);
+  transform-origin: right center;
+}
+.screen {
+  display: flex;
+  flex-direction: column;
+  min-height: clamp(15rem, 59vw, 21rem);
+  padding: clamp(8px, 3vw, 20px);
+  border: 2px inset var(--cp-metal);
+  border-radius: 0.625rem;
+  background: var(--cp-glass);
+  box-shadow: inset 0 3px 8px var(--cp-overlay);
+  color: var(--cp-success);
+  overflow-wrap: anywhere;
+}
+h1, h2, pre, p { margin: 0; }
+h1 {
+  margin-bottom: 12px;
+  text-align: center;
+  color: var(--cp-text);
+  font-size: 1rem;
+  letter-spacing: 0.14em;
+}
+.airport-line {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  border-bottom: 1px dashed var(--cp-border-strong);
+}
+h2, .label, footer { color: var(--cp-text-soft); font-size: 0.75rem; }
+h2, .label { letter-spacing: 0.12em; }
+.report { margin-block: 12px; }
+pre { white-space: pre-wrap; font: inherit; }
+footer {
+  margin-top: auto;
+  border-top: 1px dashed var(--cp-border-strong);
+  padding-top: 8px;
+}
+.airport-picker {
+  max-width: 28rem; margin: auto; padding: 12px;
+  border: 1px solid var(--cp-border); border-radius: 0.625rem;
+  background: var(--cp-surface); color: var(--cp-text);
+  font: 0.875rem/1.5 "Segoe UI", Aptos, Calibri, -apple-system, BlinkMacSystemFont, sans-serif;
+}
+.airport-picker h2 { color: inherit; font-size: 1rem; letter-spacing: normal; }
+.airport-map {
+  display: block; width: 100%; margin-block: 8px;
+  border: 1px solid var(--cp-border); border-radius: 0.625rem;
+  background: var(--cp-surface-soft); color: var(--cp-text);
+  font: bold 12px Consolas, "Courier New", Courier, monospace;
+}
+.airport-map text { fill: currentColor; }
+.airport-map line { stroke: var(--cp-border-strong); }
+.airport-map circle { fill: var(--cp-accent); stroke: var(--cp-surface); }
+#airport-options { display: grid; gap: 4px; }
+#airport-options button {
+  padding: 6px 8px; text-align: left; font: inherit; cursor: pointer;
+  border: 1px solid var(--cp-border); border-radius: 0.625rem;
+  background: var(--cp-surface); color: var(--cp-text);
+}
+#airport-options button:hover:not(:disabled) { background: var(--cp-accent-soft); }
+#airport-options button:disabled { cursor: wait; }
+#picker-status { color: var(--cp-text-muted); }
+[hidden] { display: none; }
+</style>
+</head>
+<body>
+<main class="airport-picker" id="airport-picker" hidden>
+  <h2>Nearby airports</h2>
+  <p id="map-origin"></p>
+  <svg class="airport-map" id="airport-map" viewBox="0 0 280 140" aria-hidden="true"></svg>
+  <div id="airport-options"></div>
+  <p id="picker-status" role="status"></p>
+</main>
+<main class="mcdu">
+  <div class="top-rail" aria-hidden="true">
+    <span class="fastener"></span>
+    <span class="slot"></span><span class="slot"></span><span class="slot"></span><span class="slot"></span><span class="slot"></span>
+    <span class="fastener"></span>
+  </div>
+  <div class="panel">
+    <div class="side-keys" aria-hidden="true">
+      <span class="key"></span><span class="key"></span><span class="key"></span>
+      <span class="key"></span><span class="key"></span><span class="key"></span>
+    </div>
+    <div class="screen" aria-live="polite">
+      <h1 tabindex="-1">ATSU / WEATHER</h1>
+      <p id="status">Waiting for airport selection...</p>
+      <div id="reports" hidden>
+        <p class="airport-line"><span class="label">AIRPORT</span><strong id="airport-code"></strong></p>
+        <p id="airport-name"></p>
+        <section class="report"><h2>METAR</h2><pre id="metar"></pre></section>
+        <section class="report"><h2>TAF</h2><pre id="taf"></pre></section>
+      </div>
+      <footer>AviationWeather.gov / Demo only - not for flight planning</footer>
+    </div>
+    <div class="side-keys right" aria-hidden="true">
+      <span class="key"></span><span class="key"></span><span class="key"></span>
+      <span class="key"></span><span class="key"></span><span class="key"></span>
+    </div>
+  </div>
+</main>
+<script>
+(() => {
+  const status = document.getElementById("status");
+  const reports = document.getElementById("reports");
+  const mcdu = document.querySelector(".mcdu");
+  const picker = document.getElementById("airport-picker");
+  const map = document.getElementById("airport-map");
+  const options = document.getElementById("airport-options");
+  const pickerStatus = document.getElementById("picker-status");
+  let initialized = false;
+  let requestId = 0;
+  let pending = null;
+  function send(message) {
+    if (window.parent !== window) window.parent.postMessage({jsonrpc: "2.0", ...message}, "*");
+  }
+  function showStatus(text) {
+    picker.hidden = true;
+    mcdu.hidden = false;
+    reports.hidden = true;
+    status.hidden = false;
+    status.textContent = text;
+  }
+  function draw(tag, attributes, label) {
+    const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
+    for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, value);
+    if (label) node.textContent = label;
+    map.append(node);
+  }
+  function showAirportMap({origin, airports}) {
+    mcdu.hidden = true;
+    picker.hidden = false;
+    pickerStatus.textContent = "";
+    document.getElementById("map-origin").textContent = `Near ${origin.name} · Select an airport for METAR and TAF.`;
+    map.replaceChildren();
+    options.replaceChildren();
+    const offsets = airports.map(a => ({
+      ...a,
+      x: (((a.longitude - origin.longitude + 540) % 360) - 180)
+        * Math.cos(origin.latitude * Math.PI / 180),
+      y: origin.latitude - a.latitude
+    }));
+    const scale = 50 / Math.max(0.001, ...offsets.flatMap(a => [Math.abs(a.x), Math.abs(a.y)]));
+    draw("text", {x: 10, y: 17}, "N ↑");
+    draw("path", {d: "M85 65v10m-5-5h10", stroke: "currentColor"});
+    offsets.sort((a, b) => a.y - b.y).forEach((a, i) => {
+      const x = 85 + a.x * scale;
+      const y = 70 + a.y * scale;
+      const labelY = 37 + i * 33;
+      draw("line", {x1: x, y1: y, x2: 190, y2: labelY});
+      draw("circle", {cx: x, cy: y, r: 4});
+      draw("text", {x: 200, y: labelY + 4}, a.code);
+    });
+    for (const airport of airports) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = `${airport.code} - ${airport.name} (${airport.distance_km.toFixed(1)} km)`;
+      button.onclick = () => {
+        if (pending !== null) return;
+        pending = `airport-${++requestId}`;
+        for (const option of options.children) option.disabled = true;
+        pickerStatus.textContent = `Fetching ${airport.code} reports...`;
+        send({id: pending, method: "tools/call", params: {
+          name: "select_aviation_airport", arguments: {icao_code: airport.code, origin}
+        }});
+      };
+      options.append(button);
+    }
+  }
+  function render(result) {
+    const data = result?.structuredContent;
+    if (!result?.isError && data?.status === "select_airport") {
+      showAirportMap(data);
+      return;
+    }
+    if (result?.isError || data?.status !== "ok" || !data.airport) {
+      showStatus(data?.message || result?.content?.find(c => c.type === "text")?.text || "Aviation weather unavailable.");
+      return;
+    }
+    picker.hidden = true;
+    mcdu.hidden = false;
+    document.getElementById("airport-code").textContent = data.airport.code;
+    document.getElementById("airport-name").textContent = data.airport.name;
+    for (const product of ["metar", "taf"]) {
+      document.getElementById(product).textContent = data[product] ?? "No report currently available.";
+    }
+    status.hidden = true;
+    reports.hidden = false;
+  }
+  function theme(value) {
+    if (value === "light" || value === "dark") document.documentElement.dataset.theme = value;
+  }
+  window.addEventListener("message", event => {
+    if (event.source !== window.parent || event.data?.jsonrpc !== "2.0") return;
+    const message = event.data;
+    if (message.id === "aviation-init" && message.result) {
+      theme(message.result.hostContext?.theme);
+      initialized = true;
+      send({method: "ui/notifications/initialized"});
+    } else if (message.id === "aviation-init" && message.error) {
+      showStatus(`Widget initialization failed: ${message.error.message}`);
+    } else if (pending !== null && message.id === pending) {
+      pending = null;
+      if (message.result?.structuredContent?.status === "ok" && !message.result.isError) {
+        render(message.result);
+        document.querySelector(".mcdu h1").focus();
+      } else {
+        for (const option of options.children) option.disabled = false;
+        pickerStatus.textContent = message.error?.message
+          || message.result?.content?.find(c => c.type === "text")?.text
+          || "Aviation weather unavailable.";
+      }
+    } else if (message.method === "ui/notifications/host-context-changed") {
+      theme(message.params?.theme);
+    } else if (message.method === "ui/notifications/tool-result") {
+      render(message.params);
+    } else if (message.method === "ui/notifications/tool-cancelled") {
+      pending = null;
+      showStatus(message.params?.reason || "Aviation weather request cancelled.");
+    } else if (message.method === "ui/resource-teardown") {
+      pending = null;
+      initialized = false;
+      send({id: message.id, result: {}});
+    } else if (message.method === "ping") {
+      send({id: message.id, result: {}});
+    } else if (message.id !== undefined && message.method) {
+      send({id: message.id, error: {code: -32601, message: "Method not found"}});
+    }
+  });
+  new ResizeObserver(() => {
+    if (initialized) send({method: "ui/notifications/size-changed", params: {
+      width: document.documentElement.scrollWidth, height: document.body.scrollHeight
+    }});
+  }).observe(document.body);
+  send({id: "aviation-init", method: "ui/initialize", params: {
+    appInfo: {name: "Aviation Weather MCDU", version: "1.0.0"},
+    appCapabilities: {}, protocolVersion: "2026-01-26"
+  }});
+})();
+</script>
+</body>
+</html>
