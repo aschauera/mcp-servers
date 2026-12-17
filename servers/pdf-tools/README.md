@@ -18,3 +18,16 @@ The sample PDF is served from `/assets/sample.pdf` and the MCP endpoint is mount
 docker build -t pdf-tool-mcp .
 docker run --rm -p 8000:8000 -e PORT=8000 pdf-tool-mcp
 ```
+
+
+## Deploy to Azure Container Apps
+
+Deployment follows the repo standard in [DEPLOYMENT.md](../../DEPLOYMENT.md):
+
+```powershell
+./deploy.ps1
+```
+
+The script prompts for every Azure resource (existing or new), builds the image in ACR
+and verifies the `/mcp` endpoint. The server has no authentication, so only deploy it
+for demos or add authentication first.

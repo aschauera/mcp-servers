@@ -89,6 +89,16 @@ On Windows: `%APPDATA%/Claude/claude_desktop_config.json`
 }
 ```
 
+## Deploy to Azure Container Apps
+
+In this repo, deployment follows the standard in [DEPLOYMENT.md](../../DEPLOYMENT.md). From this directory run:
+
+```powershell
+./deploy.ps1
+```
+
+The script prompts for every Azure resource (existing or new), builds the image in ACR with 1 vCPU / 2Gi for Playwright and verifies `/mcp`. The server has no authentication, so only deploy it for demos or add authentication first.
+
 ## Docker Deployment
 
 ### Running with Docker

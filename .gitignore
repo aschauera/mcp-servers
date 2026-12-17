@@ -1,0 +1,13 @@
+# Python
+__pycache__/
+*.py[oc]
+.venv/
+
+# Node
+node_modules/
+
+# Local environment and editor files
+.env
+.env.*
+.vscode/mcp.json
+.mcp.json

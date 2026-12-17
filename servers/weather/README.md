@@ -52,7 +52,7 @@ The free Open-Meteo API is for non-commercial use and is subject to rate limits
 and attribution requirements; see its [terms](https://open-meteo.com/en/terms)
 and [licence](https://open-meteo.com/en/licence) before use.
 
-Run the forecast tests from `mcp-weather` with:
+Run the forecast tests from `servers/weather` with:
 
 ```bash
 uv run python -m unittest -v test_weather
@@ -64,7 +64,7 @@ Prerequisites:
 * Python 3.13 or later (uv can install it)
 * [uv](https://docs.astral.sh/uv/getting-started/installation/)
 
-From the `mcp-weather` directory, install dependencies:
+From the `servers/weather` directory, install dependencies:
 
 ```bash
 uv sync
@@ -126,7 +126,7 @@ VS Code MCP configuration (`.vscode/mcp.json`):
 Enter the same key when VS Code prompts for it.
 
 To debug the SSE server, install the VS Code Python Debugger extension, select
-the Python interpreter in `mcp-weather/.venv`, and use this launch
+the Python interpreter in `servers/weather/.venv`, and use this launch
 configuration (assuming the repository root is the workspace):
 
 ```json
@@ -137,8 +137,8 @@ configuration (assuming the repository root is the workspace):
             "name": "Weather MCP (SSE)",
             "type": "debugpy",
             "request": "launch",
-            "program": "${workspaceFolder}/mcp-weather/main.py",
-            "cwd": "${workspaceFolder}/mcp-weather",
+            "program": "${workspaceFolder}/servers/weather/main.py",
+            "cwd": "${workspaceFolder}/servers/weather",
             "env": {
                 "API_KEYS": "local-demo-key"
             },
@@ -153,7 +153,7 @@ Start the debugger, then connect the SSE client with the configured key.
 ### Stdio server
 
 For a local MCP client, stdio does not need an HTTP server or API key. Replace
-the placeholder with the absolute path to the `mcp-weather` directory:
+the placeholder with the absolute path to the `servers/weather` directory:
 
 ```json
 {
@@ -161,27 +161,30 @@ the placeholder with the absolute path to the `mcp-weather` directory:
         "weather-stdio": {
             "type": "stdio",
             "command": "uv",
-            "args": ["run", "--directory", "<absolute-path-to-mcp-weather>", "python", "weather.py"]
+            "args": ["run", "--directory", "<absolute-path-to-servers/weather>", "python", "weather.py"]
         }
     }
 }
 ```
 
 The client starts and stops the server. In JSON, escape backslashes in Windows
-paths (for example, `C:\\repos\\mcp-servers\\mcp-weather`).
+paths (for example, `C:\\repos\\mcp-servers\\servers\\weather`).
 
 ## Deploy to Azure Container Apps
 
-```bash
-az containerapp up -g <RESOURCE_GROUP_NAME> -n weather-mcp --environment mcp -l westus --env-vars API_KEYS=<AN_API_KEY> --source .
+Deployment follows the repo standard in [DEPLOYMENT.md](../../DEPLOYMENT.md). From this directory run:
+
+```powershell
+./deploy.ps1
 ```
 
-If the deployment is successful, the Azure CLI returns the URL of the app. You can use this URL to connect to the server from Visual Studio Code.
+The script prompts for the subscription, resource group, Container Apps environment,
+container registry and container app (each existing or new), builds the image in ACR,
+stores `API_KEYS` as a Container Apps secret (keep, generate or enter) and verifies
+`/mcp`. It prints the Streamable HTTP (`/mcp`) and SSE (`/sse`) URLs and a client config.
 
-If the deployment fails, try again after updating the CLI and the Azure Container Apps extension:
+Redeploy the existing demo app without prompts (CI):
 
-```bash
-az upgrade
-az extension add -n containerapp --upgrade
+```powershell
+./deploy.ps1 -NonInteractive -ResourceGroup mcpservers -Environment mcp -Registry ca87684bab02acr -AppName aschi-weather-mcp
 ```
-
